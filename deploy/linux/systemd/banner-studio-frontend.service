@@ -1,0 +1,15 @@
+[Unit]
+Description=Banner Studio Frontend
+After=network.target
+
+[Service]
+Type=simple
+User=banner
+Group=banner
+WorkingDirectory=/var/www/banner
+ExecStart=/usr/bin/python3 /var/www/banner/serve_frontend.py --host 127.0.0.1 --port 8810 --root /var/www/banner/site
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

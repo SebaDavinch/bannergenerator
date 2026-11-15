@@ -1,72 +1,48 @@
-# VA Assistant
+# Banner Studio
 
-Frontend + Python backend foundation for a VA assistant for Nordwind Virtual and Russian Airways Group. The current workspace includes a React banner/event editor and a FastAPI backend scaffold prepared for vAMSYS Operations API integration.
+Independent event-banner editor for any VA registered in AeroCore. Canonical host: https://studio.aerocoredev.org.
 
-## What It Includes
+The approved compiled UI is preserved in `design-reference/` with SHA-256 hashes. `integration/` contains only data adapters. Old badge/3D editors are outside the application in the copied-workspace backup.
 
-- Frontend event and banner editor with live preview and PNG export.
-- Supports switching between Focus Airport, Tour, Roster, Curated Roster, Community Challenge, and Community Goal event modes.
-- Adds a Community Challenge mode with editable team cards, goal types, and target amounts.
-- Adds a Community Goal mode with one shared community-wide target and metric selection.
-- Edits the main banner fields for each mode, including per-event bonus points and an optional Registration Required banner badge.
-- Adds route-driven Tour, Roster, and Curated Roster modes with editable legs, editable descriptions, and a vector world route map positioned by airport coordinates.
-- Supports switching between built-in Nordwind Virtual and Russian Airways Group brand presets.
-- Renders the airport block as a flag + airport name + ICAO chip using a two-letter country code.
-- Supports switching the interface between Russian and English.
-- Offers 3-4 automatic city-photo suggestions from Wikimedia Commons for Focus Airport banners, with local upload as a manual override.
-- Supports randomizing and regenerating Focus Airport system picks, plus saving selected Wikimedia backgrounds to Favorites for later reuse.
-- Uses the selected built-in project logo in preview and export.
-- Shows a live 16:9 preview in Nordwind-style colors.
-- Exports the banner as a PNG in 1920x1080.
-- Python FastAPI backend scaffold in `backend/`.
-- File-backed audit logs and event drafts with no database dependency.
-- File-backed airport catalogs for `rag` and `vnws`.
-- vAMSYS OAuth client credentials foundation for both `vnws` and `rag`, plus activity create endpoints for events, focus airports, tours, rosters, community goals, and community challenges.
-- Airport catalog sync from the real vAMSYS `/airports` endpoint into the local file-backed source catalogs.
-- Aircraft catalog sync from the real vAMSYS `/fleet` and `/fleet/{fleet_id}/aircraft` endpoints into source-specific local catalogs.
+## Local run
 
-## Frontend Scripts
+Requires Python 3.11+ and the adapter requirements:
 
-- `npm run dev` starts the local Vite development server.
-- `npm run build` builds the production bundle.
-- `npm run preview` previews the production build locally.
-- `npm run lint` runs ESLint.
-
-## Backend
-
-- Backend source: `backend/`
-- Backend setup instructions: `backend/README.md`
-- Main API entrypoint: `backend/app/main.py`
-
-Core backend endpoints:
-
-- `GET /api/health`
-- `GET /api/airports`
-- `POST /api/airports/import`
-- `POST /api/airports/sync/{source}`
-- `GET /api/aircraft`
-- `POST /api/aircraft/sync/{source}`
-- `GET /api/drafts`
-- `POST /api/drafts`
-- `GET /api/logs`
-- `GET /api/vamsys/status`
-- `POST /api/vamsys/activities/{activity_type}`
-
-## Hosting
-
-- Static hosting: after `npm run build`, deploy the contents of `dist/` to any static host.
-- Local production preview: run `npm run preview -- --host 0.0.0.0 --port 4173`.
-- Manual Linux + Nginx deploy for `banner.vnws.ru`: see `deploy/linux/README.md`.
-- Frontend Docker hosting:
-
-```bash
-docker build -t vac-banner-generator .
-docker run --rm -p 8080:80 vac-banner-generator
+```
+python -m pip install -r backend/requirements.txt
+python scripts/build_studio.py
 ```
 
-## Notes
+Configure `backend/.env` using `backend/.env.example`: Core URL and a dedicated service key. Register the same key in Core as `SERVICE_KEY_BANNER_STUDIO`. No vAMSYS OAuth credentials belong to this service.
 
-- The app is intentionally separate from FlightManagerBot.
-- The backend currently uses file storage instead of a database by design.
-- For real production use, upload only licensed or owned city photography.
-- The preview layout is optimized around these VA event formats for both projects.
+Run the adapter from `backend/`:
+
+```
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8811
+```
+
+Run the frontend from the repository root:
+
+```
+python scripts/serve_studio.py --port 8810 --api http://127.0.0.1:8811
+```
+
+The frontend/API adapter is same-origin. Production nginx uses the same split. The fleet domain configuration serves `studio.aerocoredev.org`; the old VA-specific banner hosts redirect browser entrypoints there while preserving existing API callbacks. No deployment or release packaging has been performed by this migration.
+
+## Data flow
+
+Browser -> adapter /api -> va-api-core /banner-studio. Projects, drafts, export records and images are owned by Core. Local editor recovery and IndexedDB export history remain available.
+
+Active VAs, names and branding come from Core's registry. Fleet and aircraft types come from the same Core/PocketBase catalogs that VA Admin edits and vAMSYS sync updates. `vnws` is a compatibility alias for `nws`; future VA IDs pass through unchanged. Fleet loading paginates independently per registered VA, without a bundled-fleet fallback.
+
+The dedicated studio key can only access /banner-studio. It cannot perform vAMSYS activity writes: those require Core's admin scope. The archive UI has no publishing action. Preview and image rendering run in the browser.
+
+VA Admin's existing section:bannergenerator permission protects its monitoring/launcher block; BANNERGENERATOR_URL points to this separate application. The adapter retains the existing standalone access model; this change does not introduce a new interactive sign-in system.
+
+## Verification
+
+```
+python scripts/test_studio.py
+```
+
+Core and admin tests live in their own copied repositories. Isolated browser/API integration and reference comparison: `../_beta-tools/banner_studio_qa.py`. No real provider mutations are used.

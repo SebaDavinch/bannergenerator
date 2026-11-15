@@ -23,7 +23,7 @@ class SpaRequestHandler(SimpleHTTPRequestHandler):
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--host", default="127.0.0.1")
-    parser.add_argument("--port", type=int, default=8788)
+    parser.add_argument("--port", type=int, default=8810)
     parser.add_argument("--root", default="/var/www/generator/site")
     args = parser.parse_args()
 

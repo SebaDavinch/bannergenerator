@@ -4,12 +4,10 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "tsc -b && vite build",
-    "generate:tour-map-basemap": "node scripts/generate-tour-map-satellite-basemap.mjs",
-    "generate:tour-map-reference-layers": "node scripts/generate-tour-map-reference-layers.mjs",
-    "lint": "eslint .",
-    "preview": "vite preview"
+    "dev": "python scripts/serve_studio.py",
+    "build": "python scripts/build_studio.py",
+    "preview": "python scripts/serve_studio.py",
+    "test": "python scripts/test_studio.py"
   },
   "dependencies": {
     "@fontsource/alfa-slab-one": "^5.2.8",
