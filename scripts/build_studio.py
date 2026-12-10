@@ -19,6 +19,7 @@ start = text.index('function Bn(){return Rn||=fetch(`./data/fleet.json`)')
 end = text.index('function Vn()', start)
 text = text[:start] + '''function Bn(){return Rn||=window.__bannerStudio.fleet(Wn()).then(e=>zn=e).catch(()=>zn=[]),Rn}''' + text[end:]
 for old, new in [
+    ('className:`b-collab-reward`,children:', 'className:`b-collab-reward`,style:{"--reward-accent":e.b.accentSoft},children:'),
     ('src:n.thumb,alt:``,loading:`lazy`,referrerPolicy:`no-referrer`', 'src:window.__bannerStudio.imageUrl(n.thumb),alt:``,loading:`lazy`,referrerPolicy:`no-referrer`'),
     ('v=[{value:``,label:r.projectFleetNone},{value:`vnws`,label:`vnws (vAMSYS)`},{value:`rag`,label:`rag (vAMSYS)`}]', 'v=[{value:``,label:r.projectFleetNone},...window.__bannerStudio.fleetOptions(Jn)]'),
     ('let t=await e.json();Array.isArray(t.custom)', 'let t=await e.json();Array.isArray(t.registry)&&(Jn=window.__bannerStudio.registry(t.registry,Jn));Array.isArray(t.custom)'),
@@ -47,6 +48,8 @@ html = html.replace('<title>Banner Studio</title>', '').replace('</head>', '<tit
 for asset in ('aerocore.svg', 'favicon.svg'):
     shutil.copy2(root / 'integration' / asset, target / asset)
 html = html.replace('</head>', '<style>.studio-event-field{min-width:0;margin:0;padding:0;border:0;display:grid;gap:6px;align-content:start}.studio-event-field legend{margin-bottom:6px}.studio-event-field summary{cursor:pointer;color:#aab8cf}.studio-custom,.studio-dates{display:flex;flex-wrap:wrap;gap:4px}.studio-custom input,.studio-dates label{flex:1;min-width:100px}.studio-chip{background:#202b40;border:1px solid #49546a;color:inherit;border-radius:8px;padding:4px 8px;cursor:pointer}</style></head>')
+collab_css = (root / 'integration/collab-banner.css').read_text(encoding='utf-8')
+html = html.replace('</body>', '<style>' + collab_css + '</style></body>')
 (target / 'index.html').write_text(html, encoding='utf-8')
 shutil.copy2(root / 'integration/studio-adapter.js', target / 'studio-adapter.js')
 (target / 'data/fleet.json').unlink()
