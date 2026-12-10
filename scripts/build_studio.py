@@ -32,11 +32,21 @@ assert text.count(mark) == 1
 text = text.replace(mark, '(0,N.jsx)(`img`,{src:`./aerocore.svg`,alt:``,width:88,height:32})')
 assert text.count('appTitle:`Banner Studio`') == 2
 text = text.replace('appTitle:`Banner Studio`', 'appTitle:`AeroCoreDEV Studio`')
+# Replace whole label wrappers so grouped controls retain independent labels.
+for field, data, update, copy in [('partners','t','n','e'),('hosts','t','n','e'),('date','t','n','e'),('period','t','n','e'),('period','e','t','n')]:
+    placeholder = '' if field == 'partners' else f',placeholder:{copy}.{field}Ph'
+    transform = '.toUpperCase()' if field in ('date','period') else ''
+    old = '(0,N.jsx)(J,{label:%s.%s,children:(0,N.jsx)(Y,{value:%s.%s%s,onValue:e=>%s({%s:e%s})})})' % (copy,field,data,field,placeholder,update,field,transform)
+    assert text.count(old) == 1, old
+    text = text.replace(old, '(0,N.jsx)(StudioEventField,{data:%s,update:%s,field:`%s`,copy:%s})' % (data,update,field,copy))
+# Insert in the same scope as the compiled editor's React and translations.
+text = text.replace('function Cf(', (root/'integration/event-fields.js').read_text(encoding='utf-8') + '\nfunction Cf(', 1)
 bundle.write_text(text, encoding='utf-8')
 html = (target / 'index.html').read_text(encoding='utf-8').replace('<div id="root">', '<script src="./studio-adapter.js"></script>\n<div id="root">')
 html = html.replace('<title>Banner Studio</title>', '').replace('</head>', '<title>AeroCoreDEV Studio</title><link rel="icon" type="image/svg+xml" href="./favicon.svg"></head>')
 for asset in ('aerocore.svg', 'favicon.svg'):
     shutil.copy2(root / 'integration' / asset, target / asset)
+html = html.replace('</head>', '<style>.studio-event-field{min-width:0;margin:0;padding:0;border:0;display:grid;gap:6px;align-content:start}.studio-event-field legend{margin-bottom:6px}.studio-event-field summary{cursor:pointer;color:#aab8cf}.studio-custom,.studio-dates{display:flex;flex-wrap:wrap;gap:4px}.studio-custom input,.studio-dates label{flex:1;min-width:100px}.studio-chip{background:#202b40;border:1px solid #49546a;color:inherit;border-radius:8px;padding:4px 8px;cursor:pointer}</style></head>')
 (target / 'index.html').write_text(html, encoding='utf-8')
 shutil.copy2(root / 'integration/studio-adapter.js', target / 'studio-adapter.js')
 (target / 'data/fleet.json').unlink()
