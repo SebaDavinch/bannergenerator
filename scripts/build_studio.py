@@ -27,8 +27,16 @@ for old, new in [
 ]:
     assert text.count(old) == 1, f'Integration marker changed: {old}'
     text = text.replace(old, new)
+mark = '(0,N.jsx)(`span`,{className:`topbar__mark`,children:p.icao.slice(0,1)})'
+assert text.count(mark) == 1
+text = text.replace(mark, '(0,N.jsx)(`img`,{src:`./aerocore.svg`,alt:``,width:88,height:32})')
+assert text.count('appTitle:`Banner Studio`') == 2
+text = text.replace('appTitle:`Banner Studio`', 'appTitle:`AeroCoreDEV Studio`')
 bundle.write_text(text, encoding='utf-8')
 html = (target / 'index.html').read_text(encoding='utf-8').replace('<div id="root">', '<script src="./studio-adapter.js"></script>\n<div id="root">')
+html = html.replace('<title>Banner Studio</title>', '').replace('</head>', '<title>AeroCoreDEV Studio</title><link rel="icon" type="image/svg+xml" href="./favicon.svg"></head>')
+for asset in ('aerocore.svg', 'favicon.svg'):
+    shutil.copy2(root / 'integration' / asset, target / asset)
 (target / 'index.html').write_text(html, encoding='utf-8')
 shutil.copy2(root / 'integration/studio-adapter.js', target / 'studio-adapter.js')
 (target / 'data/fleet.json').unlink()

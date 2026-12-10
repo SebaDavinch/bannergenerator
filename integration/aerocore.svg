@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 620 140" role="img" aria-label="AeroCore.DEV">
+ <path d="M78 63Q260 2 470 25Q275 12 78 63" fill="#df102b"/>
+ <path d="m470 7 51 15-51 20 12-17 24-3-24-3Z" fill="#eaf1ff"/>
+ <text x="8" y="117" fill="#eaf1ff" font-family="Arial,Helvetica,sans-serif" font-size="88" font-weight="700" font-style="italic" letter-spacing="-5">AeroCore<tspan fill="#df102b" font-size="81" letter-spacing="-4">.DEV</tspan></text>
+</svg>
