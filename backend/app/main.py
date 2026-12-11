@@ -10,6 +10,7 @@ from pathlib import Path
 from urllib.parse import urlencode, urlparse
 import httpx
 from dotenv import load_dotenv
+from fastapi.staticfiles import StaticFiles
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, Response, RedirectResponse
 
@@ -140,3 +141,20 @@ async def forward(route: str, request: Request):
                         headers={"Content-Type": response.headers.get("content-type", "application/json"), "Cache-Control": "private, no-store"})
     except httpx.HTTPError:
         return JSONResponse({"error": "aerocore_unavailable"}, status_code=502)
+
+# Fleet archives install site/ beside backend/. Source builds produce dist/.
+project_directory = Path(__file__).resolve().parents[2]
+site_directory = project_directory / "site"
+if not site_directory.is_dir():
+    site_directory = project_directory / "dist"
+
+
+@app.get("/health")
+async def studio_health():
+    ready = (site_directory / "index.html").is_file()
+    return JSONResponse({"ready": ready}, status_code=200 if ready else 503)
+
+
+# Mount last so OAuth and the Core adapter keep their own routes.
+if site_directory.is_dir():
+    app.mount("/", StaticFiles(directory=site_directory, html=True), name="studio")
