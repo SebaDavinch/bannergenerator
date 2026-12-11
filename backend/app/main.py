@@ -24,7 +24,10 @@ async def lifespan(application):
 
 app = FastAPI(title="Banner Studio adapter", version="1.0.0", lifespan=lifespan)
 def public_url():
-    return os.environ.get("BANNER_PUBLIC_URL", "https://studio.aerocoredev.org").rstrip("/")
+    configured = (os.getenv("STUDIO_PUBLIC_URL") or os.getenv("BANNER_PUBLIC_URL") or "https://studio.aerocoredev.org").rstrip("/")
+    if urlparse(configured).hostname in {"banner.ragva.org", "banner.nwsvirtual.org"}:
+        return "https://studio.aerocoredev.org"
+    return configured
 
 def core_url():
     return os.environ.get("VA_API_CORE_URL", "http://127.0.0.1:8790").rstrip("/")

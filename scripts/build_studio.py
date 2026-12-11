@@ -42,6 +42,10 @@ for field, data, update, copy in [('partners','t','n','e'),('hosts','t','n','e')
     text = text.replace(old, '(0,N.jsx)(StudioEventField,{data:%s,update:%s,field:`%s`,copy:%s})' % (data,update,field,copy))
 # Insert in the same scope as the compiled editor's React and translations.
 text = text.replace('function Cf(', (root/'integration/event-fields.js').read_text(encoding='utf-8') + '\nfunction Cf(', 1)
+history_button = '(0,N.jsx)(Z,{variant:`ghost`,icon:At,onClick:()=>c(!0),children:r.history})'
+assert text.count(history_button) == 1 and text.count('function Im(){') == 1
+text = text.replace('function Im(){', (root/'integration/studio-account.js').read_text(encoding='utf-8-sig') + '\nfunction Im(){')
+text = text.replace(history_button, '(0,N.jsx)(StudioAccount,{locale:e.locale}),' + history_button)
 bundle.write_text(text, encoding='utf-8')
 html = (target / 'index.html').read_text(encoding='utf-8').replace('<div id="root">', '<script src="./studio-adapter.js"></script>\n<div id="root">')
 html = html.replace('<title>Banner Studio</title>', '').replace('</head>', '<title>AeroCoreDEV Studio</title><link rel="icon" type="image/svg+xml" href="./favicon.svg"></head>')
