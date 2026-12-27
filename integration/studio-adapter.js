@@ -1,6 +1,25 @@
 // /api -> adapter -> AeroCore. No service key is delivered to the browser.
 (() => {
   const nativeFetch = window.fetch.bind(window);
+  const readIdentity = () => nativeFetch('/api/auth/me',{cache:'no-store',signal:AbortSignal.timeout(10000)})
+    .then(async response=>{
+      if(response.status===401)return null;
+      if(!response.ok)throw Error('session unavailable');
+      const profile=await response.json();
+      if(!profile?.id)throw Error('missing identity');
+      return profile;
+    }).catch(()=>({offline:true}));
+  window.__studioIdentity = readIdentity();
+  const identityKey = profile => JSON.stringify([profile?.id, profile?.va, !!profile?.offline]);
+  window.addEventListener('pagehide', event => {
+    if (event.persisted) document.documentElement.style.visibility = 'hidden';
+  });
+  window.addEventListener('pageshow', async event => {
+    if (!event.persisted) return;
+    const [previous, current] = await Promise.all([window.__studioIdentity, readIdentity()]);
+    if (identityKey(previous) !== identityKey(current)) return location.reload();
+    document.documentElement.style.removeProperty('visibility');
+  });
   function language() {
     try { return JSON.parse(localStorage.getItem('banner-studio:v2'))?.locale || document.documentElement.lang; }
     catch { return document.documentElement.lang; }
@@ -29,7 +48,19 @@
   const fail = () => {
     notify(language() === 'en' ? 'Server data could not be saved or loaded. Local changes are retained. Click to dismiss.' : 'Не удалось сохранить или загрузить серверные данные. Локальные изменения сохранены. Нажмите, чтобы закрыть.');
   };
-  const pendingKey = 'banner-studio:pending-projects'; let retrying = null;
+  let pendingKey, retrying, timer, draftId;
+  const ownerReady = window.__studioIdentity.then(profile => {
+    if (!profile?.id) return null;
+    const owner = encodeURIComponent(JSON.stringify([String(profile.id), profile.va || '']));
+    pendingKey = 'banner-studio:pending-projects:' + owner;
+    const key = 'banner-studio:core-draft-id:' + owner;
+    try {
+      draftId = localStorage.getItem(key) || crypto.randomUUID();
+      localStorage.setItem(key, draftId);
+    } catch { draftId = crypto.randomUUID(); }
+    return owner;
+  });
+  const confirmed = async response => response.ok && (await response.clone().json().catch(() => null))?.ok === true;
   const pendingProjects = () => { try { return localStorage.getItem(pendingKey); } catch { return null; } };
   const retain = value => { try { localStorage.setItem(pendingKey, value); } catch {} };
   const acknowledge = value => { try { if (pendingProjects() === value) localStorage.removeItem(pendingKey); } catch {} };
@@ -42,16 +73,28 @@
       if (metadata || image) input = `/api/${metadata ? 'photo-metadata' : 'aircraft/photo-proxy'}?url=${encodeURIComponent(url.href)}`;
     }
     const projectRequest = url.origin === location.origin && url.pathname === '/api/projects';
-    const projectWrite = projectRequest && options?.method?.toUpperCase() === 'PUT';
+    const method = (options?.method || input.method || 'GET').toUpperCase();
+    const write = url.origin === location.origin && url.pathname.startsWith('/api/') &&
+      !url.pathname.startsWith('/api/auth/') && !['GET','HEAD'].includes(method);
+    const owner = (projectRequest || write) && await ownerReady;
+    if (write && owner) {
+      const headers = new Headers(options?.headers || input.headers);
+      headers.set('X-Studio-Owner', owner);
+      options = { ...options, headers };
+    }
+    const projectWrite = projectRequest && owner && method === 'PUT';
     if (projectWrite && typeof options.body === 'string') retain(options.body);
     try {
       const response = await nativeFetch(input, options);
-      if (projectWrite && response.ok) acknowledge(options.body);
-      if (projectRequest && !projectWrite && response.ok) {
+      if (projectWrite && response.ok) {
+        if (!await confirmed(response)) throw Error('Unconfirmed project save');
+        acknowledge(options.body);
+      }
+      if (projectRequest && owner && method === 'GET' && response.ok) {
         const body = pendingProjects();
         if (body) {
           const remote = await response.json();
-          if (!retrying) retrying = nativeFetch('/api/projects', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body }).then(result => { if (result.ok) acknowledge(body); else fail(); }).catch(fail).finally(() => { retrying = null; });
+          if (!retrying) retrying = nativeFetch('/api/projects', { method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-Studio-Owner': owner }, body }).then(async result => { if (await confirmed(result)) acknowledge(body); else fail(); }).catch(fail).finally(() => { retrying = null; });
           await retrying;
           return new Response(JSON.stringify({ ...remote, ...JSON.parse(pendingProjects() || body) }), { status: 200, headers: { 'Content-Type': 'application/json' } });
         }
@@ -61,8 +104,6 @@
       return response;
     } catch (e) { if (url.origin === location.origin && url.pathname.startsWith('/api/')) fail(); throw e; }
   };
-  let timer, draftId;
-  try { draftId = localStorage.getItem('banner-studio:core-draft-id') || crypto.randomUUID(); localStorage.setItem('banner-studio:core-draft-id', draftId); } catch { draftId = crypto.randomUUID(); }
   async function save(route, body) {
     try { const response = await window.fetch('/api/' + route, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); if (!response.ok) fail(); }
     catch { fail(); }
@@ -97,7 +138,8 @@
       }));
       return groups.flat().filter(e => !e.is_hidden).map(e => ({ va: e.source, reg: String(e.registration), type: String(e.fleet_code ?? ''), model: String(e.name ?? ''), fleet: String(e.fleet_name ?? ''), kind: String(e.fleet_type ?? ''), pax: e.passengers ?? null, image: e.image_url ?? null }));
     },
-    draft(state) {
+    async draft(state) {
+      if (!await ownerReady) return;
       clearTimeout(timer); timer = setTimeout(() => {
         const value = state.data[state.mode];
         save('drafts', { id: draftId, event_type: state.mode, title: value?.title || value?.name || 'Banner Studio', payload: JSON.parse(JSON.stringify(state, (key, value) => key === 'local' && typeof value === 'string' && value.length > 1400000 ? undefined : value)) });

@@ -1,5 +1,7 @@
 """Compatibility adapter; persistent data and provider calls belong to AeroCore."""
 import os
+import json
+from urllib.parse import unquote
 import re
 import time
 import secrets
@@ -78,6 +80,9 @@ async def callback(request: Request):
         profile = await request.app.state.core_client.get(core_url() + "/auth/profile", headers={"Authorization": "Bearer " + access_token})
         if profile.status_code != 200:
             return JSONResponse({"error": "auth_profile_unavailable"}, status_code=401)
+        identity = profile.json()
+        if not isinstance(identity, dict) or not identity.get("id"):
+            return JSONResponse({"error": "invalid_profile"}, status_code=401)
         sessions = request.app.state.auth_sessions
         for key, value in list(sessions.items()):
             if value["expires"] < time.time():
@@ -85,7 +90,7 @@ async def callback(request: Request):
         if len(sessions) >= 2000:
             return JSONResponse({"error": "auth_busy"}, status_code=503)
         session_id = secrets.token_urlsafe(32)
-        sessions[session_id] = {"token": access_token, "profile": profile.json(), "expires": time.time() + expires_in}
+        sessions[session_id] = {"token": access_token, "profile": identity, "expires": time.time() + expires_in}
         response = RedirectResponse(public_url() + "/", status_code=302)
         response.delete_cookie("banner_auth_state", path="/api/auth")
         response.set_cookie("banner_session", session_id, max_age=expires_in, httponly=True, secure=urlparse(public_url()).scheme == "https", samesite="lax", path="/api")
@@ -143,6 +148,13 @@ async def forward(route: str, request: Request):
         session = active_session(request)
         if not session:
             return JSONResponse({"error": "login_required"}, status_code=401)
+        profile = session["profile"]
+        try:
+            owner = json.loads(unquote(request.headers.get("x-studio-owner", "")))
+        except ValueError:
+            owner = None
+        if owner != [str(profile["id"]), profile.get("va") or ""]:
+            return JSONResponse({"error": "studio_session_changed"}, status_code=409)
     limit = 12 * 1024 * 1024 if route == "creations" else 2 * 1024 * 1024
     body = bytearray()
     async for chunk in request.stream():

@@ -46,6 +46,14 @@ history_button = '(0,N.jsx)(Z,{variant:`ghost`,icon:At,onClick:()=>c(!0),childre
 assert text.count(history_button) == 1 and text.count('function Im(){') == 1
 text = text.replace('function Im(){', (root/'integration/studio-account.js').read_text(encoding='utf-8-sig') + '\nfunction Im(){')
 text = text.replace(history_button, '(0,N.jsx)(StudioAccount,{locale:e.locale}),' + history_button)
+# Scope local export blobs and metadata together. Keep old unowned history in the guest archive.
+for marker, scoped in [
+ ('function zf(){return Rf||=', 'async function zf(){const owner=await window.__studioIdentity;return Rf||='),
+ ('indexedDB.open(If,Lf)', 'indexedDB.open(owner?.offline?If+":offline-cache":owner?.id?If+":profile:"+owner.id:If,Lf)'),
+ ('async function qf(){if(!Wf)', 'async function qf(){if(!Wf&&!(await window.__studioIdentity))'),
+]:
+    assert text.count(marker)==1, marker
+    text=text.replace(marker, scoped)
 bundle.write_text(text, encoding='utf-8')
 html = (target / 'index.html').read_text(encoding='utf-8').replace('<div id="root">', '<script src="./studio-adapter.js"></script>\n<div id="root">')
 html = html.replace('<title>Banner Studio</title>', '').replace('</head>', '<title>AeroCoreDEV Studio</title><link rel="icon" type="image/svg+xml" href="./favicon.svg"></head>')

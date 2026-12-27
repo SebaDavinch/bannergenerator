@@ -28,7 +28,9 @@ class AdapterTests(unittest.TestCase):
                 self.assertEqual(done.status_code,302)
                 self.assertNotIn('isolated-bearer',done.headers['set-cookie'])
                 self.assertEqual(client.get('/api/auth/me').json()['id'],'profile-1')
-                saved=client.post('/api/creations',json={'title':'QA','brand':'nws','event_type':'event','actor':'forged'})
+                for headers in ({}, {'X-Studio-Owner':'["other","nws"]'}, {'X-Studio-Owner':'["profile-1","rag"]'}):
+                    self.assertEqual(client.put('/api/projects',headers=headers,json={}).status_code,409)
+                saved=client.post('/api/creations',headers={'X-Studio-Owner':'["profile-1","nws"]'},json={'title':'QA','brand':'nws','event_type':'event','actor':'forged'})
                 self.assertEqual(saved.status_code,200)
                 self.assertEqual(calls[-1].headers['authorization'],'Bearer isolated-bearer')
                 self.assertEqual(calls[-1].headers['x-service-key'],'QA-SERVER-ONLY')
