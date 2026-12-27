@@ -63,8 +63,8 @@ async def login(request: Request):
 @app.get("/api/auth/callback")
 async def callback(request: Request):
     state, code = request.query_params.get("state", ""), request.query_params.get("code", "")
-    flow = request.app.state.auth_flows.pop(state, None)
-    if not flow or flow["expires"] < time.time() or not code or request.cookies.get("banner_auth_state") != state:
+    flow = request.app.state.auth_flows.pop(state, None) if request.cookies.get("banner_auth_state") == state else None
+    if not flow or flow["expires"] < time.time() or not code:
         return JSONResponse({"error": "invalid_auth_flow"}, status_code=400)
     try:
         token = await request.app.state.core_client.post(core_url() + "/auth/token", data={"grant_type": "authorization_code", "client_id": "banner-studio", "redirect_uri": public_url() + "/api/auth/callback", "code": code, "code_verifier": flow["verifier"]})
@@ -96,7 +96,23 @@ async def callback(request: Request):
 @app.get("/api/auth/me")
 async def auth_me(request: Request):
     session = active_session(request)
-    return JSONResponse(session["profile"] if session else {"error": "login_required"}, status_code=200 if session else 401)
+    headers = {"Cache-Control": "private, no-store"}
+    if session:
+        try:
+            result = await request.app.state.core_client.get(
+                core_url() + "/auth/profile", headers={"Authorization": "Bearer " + session["token"]})
+            if result.status_code in (401, 403):
+                request.app.state.auth_sessions.pop(request.cookies["banner_session"], None)
+            else:
+                result.raise_for_status()
+                profile = result.json()
+                if not isinstance(profile, dict) or not profile:
+                    raise ValueError("invalid profile")
+                if active_session(request) is session:
+                    return JSONResponse(profile, headers=headers)
+        except (httpx.HTTPError, ValueError):
+            return JSONResponse({"error": "auth_unavailable"}, status_code=503, headers=headers)
+    return JSONResponse({"error": "login_required"}, status_code=401, headers=headers)
 
 @app.post("/api/auth/logout")
 async def logout(request: Request):
@@ -120,7 +136,7 @@ async def forward(route: str, request: Request):
     key = os.environ.get("VA_API_CORE_KEY", "").strip()
     if not key:
         return JSONResponse({"error": "aerocore_not_configured"}, status_code=503)
-    session = None
+    session = active_session(request) if route.split("/")[0] in {"creations","drafts","logs"} else None
     if request.method in ("POST", "PUT", "PATCH", "DELETE"):
         if request.headers.get("origin") not in (None, public_url()):
             return JSONResponse({"error": "invalid_origin"}, status_code=403)

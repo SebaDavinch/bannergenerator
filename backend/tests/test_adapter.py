@@ -54,6 +54,24 @@ class AdapterTests(unittest.TestCase):
                 self.assertEqual(client.post('/api/ops/anything').status_code, 404)
                 self.assertEqual(len(calls), 1)
 
+    def test_session_rechecks_core_and_survives_temporary_failure(self):
+        replies = iter([503, 200, 401])
+        def handle(request):
+            self.assertEqual(request.headers['authorization'], 'Bearer test')
+            return httpx.Response(next(replies), json={'id':'pilot','rank':'new'})
+        real_client = httpx.AsyncClient
+        with patch('app.main.httpx.AsyncClient', lambda **kw: real_client(transport=httpx.MockTransport(handle), **kw)):
+            with TestClient(app) as client:
+                client.cookies.set('banner_session','local')
+                app.state.auth_sessions['local'] = dict(token='test', expires=9999999999, profile={'rank':'old'})
+                self.assertEqual(client.get('/api/auth/me').status_code, 503)
+                fresh = client.get('/api/auth/me')
+                self.assertEqual(fresh.json()['rank'], 'new')
+                self.assertIn('no-store', fresh.headers['cache-control'])
+                for _ in range(2):
+                    self.assertEqual(client.get('/api/auth/me').status_code, 401)
+                self.assertNotIn('local', app.state.auth_sessions)
+
     def test_unconfigured_and_unavailable_core_are_explicit(self):
         with patch.dict(os.environ, {'VA_API_CORE_KEY': ''}):
             with TestClient(app) as client: self.assertEqual(client.get('/api/health').status_code, 503)
